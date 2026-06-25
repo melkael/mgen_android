@@ -70,7 +70,8 @@ protolib    - NRL Protolib source tree (See
 makefiles   - Directory with os-specific Makefiles.
               Linux specific makefiles are at the top level,
               win32 and wince subdirectories contains windows
-              build files.
+              build files. See doc/TERMUX.md for Android/Termux
+              build and install instructions.
               
 setup.py    - Python installation script for installing the Python 'mgen'
               package that provides for Python-based control and monitoring

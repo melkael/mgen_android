@@ -1,0 +1,126 @@
+#
+# MGEN Termux build definitions.
+#
+# Build from this directory with:
+#   make -f Makefile.termux
+#   make -f Makefile.termux install
+#
+
+PROTOLIB = ../protolib
+COMMON = ../src/common
+INCLUDE = ../include
+UNIX = ../makefiles
+
+TERMUX_PREFIX ?= /data/data/com.termux/files/usr
+PREFIX ?= $(TERMUX_PREFIX)
+DESTDIR ?=
+PCAP ?= 1
+GPS ?= 0
+
+ifeq ($(wildcard $(PREFIX)/bin/sh),)
+SHELL = /bin/sh
+else
+SHELL = $(PREFIX)/bin/sh
+endif
+
+CC = clang++
+AR = ar
+RANLIB = ranlib
+
+INCLUDES = -I$(UNIX) -I$(INCLUDE) -I$(PROTOLIB)/include -I$(PROTOLIB)/include/unix
+CFLAGS = -g -DPROTO_DEBUG -DUNIX -DLINUX -DANDROID \
+         -D_FILE_OFFSET_BITS=64 -DUSE_SELECT -DHAVE_IPV6 -DHAVE_GETLOGIN \
+         -DHAVE_DIRFD -DHAVE_ASSERT -Wall -Wcast-align -fPIC \
+         $(INCLUDES) $(ADDED_CFLAGS)
+LDFLAGS = $(ADDED_LDFLAGS)
+LIBS = -ldl -llog -lm -pthread
+
+ifeq ($(PCAP),1)
+CFLAGS += -DHAVE_PCAP
+LIBS += -lpcap
+endif
+
+ifeq ($(GPS),1)
+CFLAGS += -DHAVE_GPS
+endif
+
+.SUFFIXES: .cpp -sim.o $(.SUFFIXES)
+
+.cpp.o:
+	$(CC) -c $(CFLAGS) -o $*.o $*.cpp
+
+TARGETS = mgen
+ifeq ($(PCAP),1)
+TARGETS += pcap2mgen
+endif
+ifeq ($(GPS),1)
+TARGETS += mpmgr
+endif
+
+all: $(TARGETS)
+
+LIBPROTO = $(PROTOLIB)/lib/libprotokit.a
+$(LIBPROTO):
+	$(MAKE) -C $(PROTOLIB)/makefiles -f ../../makefiles/Makefile.protolib.termux libprotokit.a
+
+MGEN_SRC = $(COMMON)/mgen.cpp $(COMMON)/mgenEvent.cpp \
+           $(COMMON)/mgenFlow.cpp $(COMMON)/mgenMsg.cpp \
+           $(COMMON)/mgenTransport.cpp $(COMMON)/mgenPattern.cpp \
+           $(COMMON)/mgenPayload.cpp $(COMMON)/mgenAnalytic.cpp \
+           $(COMMON)/mgenSequencer.cpp \
+           $(COMMON)/mgenAppSinkTransport.cpp
+
+ifeq ($(GPS),1)
+MGEN_SRC += $(COMMON)/gpsPub.cpp
+endif
+
+MGEN_OBJ = $(MGEN_SRC:.cpp=.o)
+
+MGEN_APP_SRC = $(COMMON)/mgenApp.cpp
+MGEN_APP_OBJ = $(MGEN_APP_SRC:.cpp=.o)
+
+mgen: $(MGEN_APP_OBJ) $(MGEN_OBJ) $(LIBPROTO)
+	$(CC) -g $(CFLAGS) -o $@ $(MGEN_APP_OBJ) $(MGEN_OBJ) $(LDFLAGS) $(LIBPROTO) $(LIBS)
+
+ifeq ($(GPS),1)
+MPMGR_SRC = $(COMMON)/mpmgr.cpp $(COMMON)/gpsPub.cpp
+MPMGR_OBJ = $(MPMGR_SRC:.cpp=.o)
+mpmgr: $(MPMGR_OBJ) $(LIBPROTO)
+	$(CC) -g $(CFLAGS) -o $@ $(MPMGR_OBJ) $(LDFLAGS) $(LIBPROTO) $(LIBS)
+else
+mpmgr:
+	@echo "mpmgr requires SysV shared memory GPS support; rebuild with GPS=1 on a compatible system" >&2
+	@exit 1
+endif
+
+P2M_SRC = $(COMMON)/pcap2mgen.cpp
+P2M_OBJ = $(P2M_SRC:.cpp=.o)
+
+ifeq ($(PCAP),1)
+pcap2mgen: $(P2M_OBJ) $(MGEN_OBJ) $(LIBPROTO)
+	$(CC) -g $(CFLAGS) -o $@ $(P2M_OBJ) $(MGEN_OBJ) $(LDFLAGS) $(LIBPROTO) $(LIBS)
+else
+pcap2mgen:
+	@echo "pcap2mgen requires libpcap support; rebuild with PCAP=1" >&2
+	@exit 1
+endif
+
+install: mgen
+	install -d $(DESTDIR)$(PREFIX)/bin
+	install -m 0755 mgen $(DESTDIR)$(PREFIX)/bin/mgen
+
+install-tools: $(TARGETS)
+	install -d $(DESTDIR)$(PREFIX)/bin
+	install -m 0755 mgen $(DESTDIR)$(PREFIX)/bin/mgen
+ifeq ($(GPS),1)
+	install -m 0755 mpmgr $(DESTDIR)$(PREFIX)/bin/mpmgr
+endif
+ifeq ($(PCAP),1)
+	install -m 0755 pcap2mgen $(DESTDIR)$(PREFIX)/bin/pcap2mgen
+endif
+
+clean:
+	rm -f $(COMMON)/*.o $(UNIX)/*.o $(UNIX)/mgen $(UNIX)/mpmgr $(UNIX)/pcap2mgen $(UNIX)/*.so
+	$(MAKE) -C $(PROTOLIB)/makefiles -f ../../makefiles/Makefile.protolib.termux clean
+
+.PHONY: all install install-tools clean

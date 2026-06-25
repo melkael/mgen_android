@@ -1,0 +1,45 @@
+#
+# Protolib Termux build definitions.
+#
+# This makefile is intentionally kept in the MGEN tree and invoked from
+# "protolib/makefiles" so the upstream Protolib submodule can stay pinned.
+#
+
+SYSTEM_INCLUDES = -I../include/unix
+SYSTEM_LDFLAGS =
+SYSTEM_LIBS = -ldl -llog
+
+SYSTEM_HAVES = -DLINUX -DANDROID -DHAVE_GETLOGIN -D_FILE_OFFSET_BITS=64 \
+    -DHAVE_OLD_SIGNALHANDLER -DNO_SCM_RIGHTS -DHAVE_DIRFD -DHAVE_ASSERT \
+    -DHAVE_SCHED -DUNIX -DUSE_SELECT -DHAVE_IPV6
+
+SYSTEM_SRC = ../src/linux/linuxRouteMgr.cpp ../src/linux/linuxNet.cpp \
+             ../src/unix/unixNet.cpp ../src/unix/zebraRouteMgr.cpp
+
+SYSTEM_SRC_EX = ../src/linux/linuxCap.cpp ../src/linux/linuxDetour.cpp \
+                ../src/unix/unixVif.cpp ../src/unix/unixSerial.cpp
+
+SYSTEM_LIB_EX =
+SYSTEM = termux
+
+TERMUX_PREFIX ?= /data/data/com.termux/files/usr
+ifeq ($(wildcard $(TERMUX_PREFIX)/bin/sh),)
+SHELL = /bin/sh
+else
+SHELL = $(TERMUX_PREFIX)/bin/sh
+endif
+
+CC = clang++
+SYSTEM_CFLAGS = -Wall -Wcast-align -pedantic -fPIC -Wno-variadic-macros
+SYSTEM_SOFLAGS = -shared
+SYSTEM_SOEXT = so
+RANLIB = ranlib
+AR = ar
+
+include Makefile.common
+
+ifeq ($(wildcard $(TERMUX_PREFIX)/bin/sh),)
+SHELL = /bin/sh
+else
+SHELL = $(TERMUX_PREFIX)/bin/sh
+endif
